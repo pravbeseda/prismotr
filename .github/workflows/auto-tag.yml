@@ -92,6 +92,10 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+      # shortcut: this run's token may not tag a commit whose .github/workflows/ differ from
+      # main's, so a merge that a workflow-changing merge overtakes before this step gets no tag
+      # of its own; switch to a GitHub App token with the workflows permission if that stops
+      # being rare.
       - name: Create the tag
         if: steps.tag.outputs.tag != '' && steps.tag.outputs.existing != 'true'
         env:
@@ -99,7 +103,16 @@ jobs:
         run: |
           if ! gh api --method POST "repos/$GH_REPO/git/refs" \
             -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null; then
-            echo "cannot create $TAG; if it already exists, re-running takes the next version" >&2
+            if git fetch --no-tags --quiet origin +refs/heads/main:refs/remotes/origin/main &&
+              ! git diff --quiet "$GITHUB_SHA" origin/main -- .github/workflows/; then
+              echo "cannot create $TAG: main has moved on with changes to .github/workflows/," \
+                "and this token may not tag a commit whose workflows differ from main's" >&2
+              echo "$GITHUB_SHA ships in the next tag on main: re-run this once that tag exists." \
+                "If that tag's bump is smaller than this merge's label asks, or no tag follows," \
+                "push $TAG by hand on the head of main, never on $GITHUB_SHA" >&2
+            else
+              echo "cannot create $TAG; if it already exists, re-running takes the next version" >&2
+            fi
             exit 1
           fi
 
