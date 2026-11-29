@@ -101,7 +101,9 @@ A merge overtaken by one that changes `.github/workflows/` before its run create
 not tagged either: the run's token may not tag a commit whose workflows differ from `main`'s,
 so the run fails and says so. The commit ships in the next tag on `main`, and re-running the
 failed run then ends green. If that tag moved the version less than the overtaken merge's
-label asks, or no tag follows, the tag is pushed by hand.
+label asks, or no tag follows, the tag the run chose is pushed by hand on the head of `main`,
+never on the overtaken commit: a later commit is already on `main`, and older code must not
+take the higher version.
 
 `deploy/next-tag.sh [label...]` reads the repository's tags on stdin and prints the tag the
 next release takes. **The exit status is the verdict.**
