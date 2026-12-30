@@ -724,12 +724,13 @@ func TestADownloadIsBoundedByAStallNotByItsLength(t *testing.T) {
 	}
 	dir := t.TempDir()
 	calls := filepath.Join(dir, "calls")
-	wrapper := fmt.Sprintf("#!/bin/sh\nprintf '%%s\\n' \"$*\" >>'%s'\nexec '%s' \"$@\"\n", calls, curl)
+	wrapper := "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$CURL_CALLS\"\nexec \"$REAL_CURL\" \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(dir, "curl"), []byte(wrapper), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	run := newBootstrapRun(t, newOrigin(t))
 	run.pathDir = dir + string(os.PathListSeparator) + os.Getenv("PATH")
+	run.env = []string{"CURL_CALLS=" + calls, "REAL_CURL=" + curl}
 
 	if stdout, stderr, err := run.start(t); err != nil {
 		t.Fatalf("the run failed: %v\n%s%s", err, stdout, stderr)
