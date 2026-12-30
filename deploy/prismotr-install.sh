@@ -200,12 +200,14 @@ check_tools() {
 }
 
 # curl, with the transport pinned on a real run and no .curlrc read. A staged run reaches a
-# test server on loopback, which is not https.
+# test server on loopback, which is not https. A transfer fails when it stalls, never for
+# taking long: a slow but steady link must still get the binary.
 get() {
+	set -- --connect-timeout 30 --speed-limit 1024 --speed-time 60 "$@"
 	if [ "$staged" -eq 1 ]; then
-		curl -q -fsSL --max-time 120 "$@"
+		curl -q -fsSL "$@"
 	else
-		curl -q -fsSL --max-time 120 --proto '=https' --proto-redir '=https' "$@"
+		curl -q -fsSL --proto '=https' --proto-redir '=https' "$@"
 	fi
 }
 

@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -711,6 +712,44 @@ func TestAnOriginThatCannotBeReachedInstallsNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(run.record); err == nil {
 		t.Error("an unreachable origin still reached an installer")
+	}
+}
+
+// A download that keeps moving finishes however long it takes; one that stalls fails. Not a
+// spec row: the spec template keeps timeouts in the tests.
+func TestADownloadIsBoundedByAStallNotByItsLength(t *testing.T) {
+	curl, err := exec.LookPath("curl")
+	if err != nil {
+		t.Skipf("curl is not on this machine's PATH: %v", err)
+	}
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	wrapper := "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$CURL_CALLS\"\nexec \"$REAL_CURL\" \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "curl"), []byte(wrapper), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := newBootstrapRun(t, newOrigin(t))
+	run.pathDir = dir + string(os.PathListSeparator) + os.Getenv("PATH")
+	run.env = []string{"CURL_CALLS=" + calls, "REAL_CURL=" + curl}
+
+	if stdout, stderr, err := run.start(t); err != nil {
+		t.Fatalf("the run failed: %v\n%s%s", err, stdout, stderr)
+	}
+
+	logged, err := os.ReadFile(calls)
+	if err != nil {
+		t.Fatalf("the run never called curl: %v", err)
+	}
+	for _, call := range strings.Split(strings.TrimSpace(string(logged)), "\n") {
+		args := strings.Fields(call)
+		if slices.Contains(args, "--max-time") {
+			t.Errorf("a download is capped in total: curl %s", call)
+		}
+		for _, want := range []string{"--connect-timeout", "--speed-limit", "--speed-time"} {
+			if !slices.Contains(args, want) {
+				t.Errorf("a download is not bounded by %s: curl %s", want, call)
+			}
+		}
 	}
 }
 
